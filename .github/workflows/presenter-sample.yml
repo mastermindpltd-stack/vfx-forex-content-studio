@@ -1,0 +1,32 @@
+name: VFX Presenter Sample Test
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/presenter_sample_test.py"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  presenter-sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install requests
+      - name: Render Tamil and English presenter samples
+        env:
+          D_ID_API_KEY: ${{ secrets.D_ID_API_KEY }}
+          VFX_AVATAR_IMAGE_URL: ${{ vars.VFX_AVATAR_IMAGE_URL }}
+        run: python scripts/presenter_sample_test.py
+      - name: Upload sample videos
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vfx-presenter-samples
+          path: dist/presenter-sample/*.mp4
+          retention-days: 7
