@@ -21,48 +21,106 @@ SEEDS=[
 ("Leverage and margin","Leverage magnifies exposure relative to deposited margin. It can magnify losses as well as gains.","Leverage குறைந்த margin-ல் அதிக exposure தருகிறது. லாபத்தைப் போல இழப்பையும் பெரிதாக்கலாம்."),
 ("Trading psychology: FOMO","FOMO can push traders to chase price. A written plan helps separate a valid setup from urgency.","FOMO காரணமாக விலையைத் துரத்தும் நிலை வரலாம். எழுதப்பட்ட plan அவசரத்தையும் சரியான setup-ஐயும் பிரிக்க உதவும்.")
 ]
+from dataclasses import dataclass
+
+@dataclass
+class FontSpec:
+    size: int
+    bold: bool = False
+
+_LATIN_FONTS={}
+_TAMIL_FONTS={}
+
 def font(sz,bold=False):
-    # Resolve the installed Tamil font through fontconfig instead of assuming
-    # a distro-specific filename. RAQM enables proper complex-script shaping.
-    family = "Noto Sans Tamil:style=Bold" if bold else "Noto Sans Tamil:style=Regular"
-    try:
-        p = subprocess.check_output(["fc-match", "-f", "%{file}", family], text=True).strip()
-        if p and Path(p).exists():
-            layout = getattr(ImageFont, "Layout", None)
-            engine = layout.RAQM if layout and hasattr(layout, "RAQM") else None
-            return ImageFont.truetype(p, sz, layout_engine=engine) if engine is not None else ImageFont.truetype(p, sz)
-    except Exception:
-        pass
-    fallback = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-    if Path(fallback).exists():
-        return ImageFont.truetype(fallback, sz)
-    raise RuntimeError("Tamil font unavailable: install fonts-noto-core and fontconfig")
+    return FontSpec(int(sz),bool(bold))
+
+def _load_font(sz,bold=False,tamil=False):
+    cache=_TAMIL_FONTS if tamil else _LATIN_FONTS
+    key=(int(sz),bool(bold))
+    if key in cache: return cache[key]
+    if tamil:
+        candidates=[
+            "/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf" if bold else "/usr/share/fonts/truetype/noto/NotoSansTamil-Regular.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSansTamilUI-Bold.ttf" if bold else "/usr/share/fonts/truetype/noto/NotoSansTamilUI-Regular.ttf",
+        ]
+    else:
+        candidates=[
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+        ]
+    layout=getattr(ImageFont,"Layout",None)
+    engine=layout.RAQM if layout and hasattr(layout,"RAQM") else None
+    for path in candidates:
+        if Path(path).exists():
+            try:
+                f=ImageFont.truetype(path,sz,layout_engine=engine) if engine is not None else ImageFont.truetype(path,sz)
+                cache[key]=f
+                return f
+            except Exception:
+                pass
+    raise RuntimeError("Required font file missing. Install fonts-noto-core, fontconfig and libharfbuzz0b.")
+
+def _is_tamil(ch):
+    return "\u0B80" <= ch <= "\u0BFF"
+
+def _segments(text):
+    if not text: return []
+    out=[]; current=text[0]; tamil=_is_tamil(text[0])
+    for ch in text[1:]:
+        is_ta=_is_tamil(ch)
+        if is_ta==tamil: current+=ch
+        else:
+            out.append((current,tamil)); current=ch; tamil=is_ta
+    out.append((current,tamil))
+    return out
+
+def _measure(text,spec):
+    return sum(_load_font(spec.size,spec.bold,tamil).getlength(part) for part,tamil in _segments(text))
+
+def draw_text(draw,xy,text,font,fill,**kwargs):
+    x,y=xy
+    if not isinstance(font,FontSpec):
+        draw.text(xy,text,font=font,fill=fill,**kwargs)
+        return
+    for part,tamil in _segments(str(text)):
+        f=_load_font(font.size,font.bold,tamil)
+        draw.text((x,y),part,font=f,fill=fill,**kwargs)
+        x+=f.getlength(part)
+
 def wrap(draw,txt,f,maxw):
-    words=txt.split(); lines=[]; cur=""
-    for w in words:
-        test=(cur+" "+w).strip()
-        if draw.textbbox((0,0),test,font=f)[2]<=maxw: cur=test
+    words=str(txt).split()
+    lines=[]; cur=""
+    for word in words:
+        test=(cur+" "+word).strip()
+        if _measure(test,f)<=maxw: cur=test
         else:
             if cur: lines.append(cur)
-            cur=w
+            if _measure(word,f)>maxw:
+                chunk=""
+                for ch in word:
+                    if _measure(chunk+ch,f)>maxw and chunk:
+                        lines.append(chunk); chunk=ch
+                    else: chunk+=ch
+                cur=chunk
+            else: cur=word
     if cur: lines.append(cur)
     return lines
 def canvas(title,body,tag,idx=1,total=1):
     im=Image.new("RGB",(1080,1350),NAVY); d=ImageDraw.Draw(im)
     d.rounded_rectangle((26,26,1054,1324),radius=30,outline=GOLD,width=3)
-    d.text((70,65),"VFX",font=font(64,True),fill=GREEN)
-    d.text((245,91),"FOREX  /  EDUCATION",font=font(22,True),fill=GOLD)
+    draw_text(d,(70,65),"VFX",font=font(64,True),fill=GREEN)
+    draw_text(d,(245,91),"FOREX  /  EDUCATION",font=font(22,True),fill=GOLD)
     d.line((70,165,1010,165),fill="#35465B",width=2)
-    d.text((70,210),tag.upper(),font=font(22,True),fill=GREEN)
+    draw_text(d,(70,210),tag.upper(),font=font(22,True),fill=GREEN)
     y=285
     for line in wrap(d,title,font(58,True),900):
-        d.text((70,y),line,font=font(58,True),fill=WHITE); y+=76
+        draw_text(d,(70,y),line,font=font(58,True),fill=WHITE); y+=76
     y+=25
     for line in wrap(d,body,font(32),900):
-        d.text((70,y),line,font=font(32),fill="#D2D9E3"); y+=54
+        draw_text(d,(70,y),line,font=font(32),fill="#D2D9E3"); y+=54
     d.rounded_rectangle((70,1070,1010,1170),radius=18,fill=PANEL,outline="#3A4C62",width=2)
-    d.text((100,1098),"LEARN THE MARKET. RESPECT THE RISK.",font=font(23,True),fill=GOLD)
-    d.text((70,1230),"@VFXFOREX  ·  EDUCATIONAL CONTENT ONLY",font=font(18,True),fill=MUTED)
+    draw_text(d,(100,1098),"LEARN THE MARKET. RESPECT THE RISK.",font=font(23,True),fill=GOLD)
+    draw_text(d,(70,1230),"@VFXFOREX  ·  EDUCATIONAL CONTENT ONLY",font=font(18,True),fill=MUTED)
     return im
 def generate_voice(text,path,voice="en-US-GuyNeural"):
     async def run():
@@ -100,8 +158,8 @@ def make_reel(topic,script,lang,idx):
         t=i/max(1,frame_count-1)
         im=Image.new("RGB",(1080,1920),NAVY); d=ImageDraw.Draw(im)
         # Header and subtle grid.
-        d.text((64,62),"VFX",font=font(58,True),fill=GREEN)
-        d.text((220,83),"FOREX  /  LEARN THE MARKET",font=f_small,fill=GOLD)
+        draw_text(d,(64,62),"VFX",font=font(58,True),fill=GREEN)
+        draw_text(d,(220,83),"FOREX  /  LEARN THE MARKET",font=f_small,fill=GOLD)
         d.line((64,155,1016,155),fill="#31445B",width=2)
         for gy in range(250,1040,100): d.line((70,gy,1010,gy),fill="#1A2A3D",width=1)
         # Animated candlestick chart reveal with moving price marker.
@@ -120,24 +178,24 @@ def make_reel(topic,script,lang,idx):
         py=top+int(chart_points[visible-1][1]*(bottom-top))
         d.ellipse((px-13,py-13,px+13,py+13),fill=WHITE,outline=GREEN,width=4)
         d.rounded_rectangle((left,1020,right,1085),radius=18,fill=PANEL,outline="#35465B",width=2)
-        d.text((left+22,1036),"PRICE ACTION • EDUCATIONAL EXAMPLE",font=f_small,fill=GOLD)
+        draw_text(d,(left+22,1036),"PRICE ACTION • EDUCATIONAL EXAMPLE",font=f_small,fill=GOLD)
         # Topic card and timed narration captions.
         d.rounded_rectangle((60,1160,1020,1665),radius=30,fill=PANEL,outline="#42556C",width=2)
         for line_no,line in enumerate(wrap(d,topic,f_topic,850)[:2]):
-            d.text((105,1210+line_no*72),line,font=f_topic,fill=WHITE)
+            draw_text(d,(105,1210+line_no*72),line,font=f_topic,fill=WHITE)
         beat_index=min(len(beats)-1,int(t*len(beats)))
         caption=beats[beat_index]
         # Keep each caption compact and legible; Tamil glyphs use Noto Sans Tamil + RAQM.
         lines=wrap(d,caption,f_sub,850)[:3]
         cy=1395
         for line in lines:
-            d.text((105,cy),line,font=f_sub,fill="#D9E2EF")
+            draw_text(d,(105,cy),line,font=f_sub,fill="#D9E2EF")
             cy+=58
         # Progress bar, scene cue, and footer.
         d.rounded_rectangle((70,1720,1010,1736),radius=8,fill="#27384B")
         d.rounded_rectangle((70,1720,70+int(940*t),1736),radius=8,fill=GREEN)
-        d.text((70,1780),"FOLLOW @VFXFOREX",font=f_head,fill=GOLD)
-        d.text((70,1850),"EDUCATIONAL CONTENT ONLY • TRADING INVOLVES RISK",font=font(19,True),fill=MUTED)
+        draw_text(d,(70,1780),"FOLLOW @VFXFOREX",font=f_head,fill=GOLD)
+        draw_text(d,(70,1850),"EDUCATIONAL CONTENT ONLY • TRADING INVOLVES RISK",font=font(19,True),fill=MUTED)
         im.save(frames/f"{i:04d}.png",quality=92)
     video=folder/"reel.mp4"
     subprocess.run(["ffmpeg","-y","-framerate",str(fps),"-i",str(frames/"%04d.png"),"-i",str(audio),
@@ -219,18 +277,18 @@ story_items=[
 ]
 for n,(ta_head,ta_body,en_head,en_body) in enumerate(story_items,1):
     im=Image.new("RGB",(1080,1920),NAVY); d=ImageDraw.Draw(im)
-    d.text((70,100),"VFX FOREX",font=font(48,True),fill=GOLD)
+    draw_text(d,(70,100),"VFX FOREX",font=font(48,True),fill=GOLD)
     d.rounded_rectangle((55,470,1025,1430),radius=32,fill=PANEL,outline=GREEN,width=3)
-    d.text((100,560),ta_head,font=font(54,True),fill=GREEN)
+    draw_text(d,(100,560),ta_head,font=font(54,True),fill=GREEN)
     y=680
     for line in wrap(d,ta_body,font(42),850)[:4]:
-        d.text((100,y),line,font=font(42),fill=WHITE); y+=72
+        draw_text(d,(100,y),line,font=font(42),fill=WHITE); y+=72
     d.line((100,1000,940,1000),fill=GOLD,width=3)
-    d.text((100,1060),en_head,font=font(38,True),fill=GOLD)
+    draw_text(d,(100,1060),en_head,font=font(38,True),fill=GOLD)
     y=1130
     for line in wrap(d,en_body,font(34),850)[:4]:
-        d.text((100,y),line,font=font(34),fill="#D5DDE8"); y+=58
-    d.text((70,1750),"@VFXFOREX",font=font(32,True),fill=GOLD)
+        draw_text(d,(100,y),line,font=font(34),fill="#D5DDE8"); y+=58
+    draw_text(d,(70,1750),"@VFXFOREX",font=font(32,True),fill=GOLD)
     im.save(story/f"story_{n:02d}.png")
 (pack/"PUBLISHING_CHECKLIST.txt").write_text("Review spelling, translation, audio, claims and visual output before publishing. Never publish generated claims without fact-checking. Education only; not financial advice. Do not upload internal review notes.\n",encoding="utf-8")
 ledger["topics"]=(ledger["topics"]+[x[0] for x in topics[:5]])[-500:]
