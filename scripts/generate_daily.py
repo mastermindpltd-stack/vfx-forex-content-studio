@@ -74,7 +74,23 @@ def make_reel(topic,script,lang,idx):
     audio=folder/"voice.mp3"
     voice="ta-IN-ValluvarNeural" if lang=="TA" else "en-US-GuyNeural"
     generate_voice(script,audio,voice)
-    # Build clean animated typography video with generated voiceover.
+    # Premium talking-presenter path: requires D-ID API key and a public portrait URL.
+    did_key=os.getenv("D_ID_API_KEY","").strip()
+    avatar_url=os.getenv("VFX_AVATAR_IMAGE_URL","").strip()
+    if did_key and avatar_url:
+        from did_avatar import render_talking_avatar
+        raw_video=folder/"presenter_raw.mp4"
+        render_talking_avatar(avatar_url,script,voice,raw_video)
+        video=folder/"reel.mp4"
+        font_path=subprocess.check_output(["fc-match","-f","%{file}","DejaVu Sans:style=Bold"],text=True).strip()
+        vf=(f"scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
+            f"drawtext=fontfile='{font_path}':text='VFX FOREX':fontcolor=0xD8B85F:fontsize=42:x=70:y=75:box=1:boxcolor=0x08111F@0.70:boxborderw=18,"
+            f"drawtext=fontfile='{font_path}':text='FOLLOW FOR PRACTICAL FOREX EDUCATION':fontcolor=0xB7F34A:fontsize=25:x=(w-text_w)/2:y=h-130:box=1:boxcolor=0x08111F@0.75:boxborderw=16")
+        subprocess.run(["ffmpeg","-y","-i",str(raw_video),"-vf",vf,"-c:v","libx264","-preset","medium","-crf","20","-c:a","aac","-b:a","160k","-movflags","+faststart",str(video)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        subprocess.run(["ffmpeg","-y","-i",str(video),"-vn","-q:a","2",str(audio)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        (folder/"voiceover_script.txt").write_text(script,encoding="utf-8")
+        return video
+    # Fallback prototype: typography-only reel when avatar credentials are not configured.
     frames=folder/"frames"; frames.mkdir(exist_ok=True)
     probe=subprocess.run(["ffprobe","-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",str(audio)],check=True,capture_output=True,text=True)
     duration=float(probe.stdout.strip())
