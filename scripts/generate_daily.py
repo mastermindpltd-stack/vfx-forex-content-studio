@@ -22,7 +22,7 @@ SEEDS=[
 ("Trading psychology: FOMO","FOMO can push traders to chase price. A written plan helps separate a valid setup from urgency.","FOMO காரணமாக விலையைத் துரத்தும் நிலை வரலாம். எழுதப்பட்ட plan அவசரத்தையும் சரியான setup-ஐயும் பிரிக்க உதவும்.")
 ]
 def font(sz,bold=False):
-    paths=["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]
+    paths=["/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf" if bold else "/usr/share/fonts/truetype/noto/NotoSansTamil-Regular.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]
     for p in paths:
         if Path(p).exists(): return ImageFont.truetype(p,sz)
     return ImageFont.load_default()
@@ -65,7 +65,7 @@ def make_reel(topic,script,lang,idx):
     generate_voice(script,audio,voice)
     # Build clean animated typography video with generated voiceover.
     frames=folder/"frames"; frames.mkdir(exist_ok=True)
-    for i in range(75):
+    probe=subprocess.run(["ffprobe","-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",str(audio)],check=True,capture_output=True,text=True)\n    duration=float(probe.stdout.strip())\n    frame_count=max(75,int(duration*25)+25)\n    for i in range(frame_count):
         im=Image.new("RGB",(1080,1920),NAVY); d=ImageDraw.Draw(im)
         d.text((70,90),"VFX  /  FOREX",font=font(38,True),fill=GOLD)
         d.rounded_rectangle((60,300,1020,1450),radius=38,fill=PANEL,outline=GREEN,width=3)
