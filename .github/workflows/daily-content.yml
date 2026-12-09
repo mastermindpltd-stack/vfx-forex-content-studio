@@ -33,8 +33,6 @@ jobs:
       - name: Generate content pack
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          D_ID_API_KEY: ${{ secrets.D_ID_API_KEY }}
-          VFX_AVATAR_IMAGE_URL: ${{ vars.VFX_AVATAR_IMAGE_URL }}
           TTS_PROVIDER: ${{ vars.TTS_PROVIDER }}
           OPENAI_TTS_VOICE: ${{ vars.OPENAI_TTS_VOICE }}
         run: python scripts/generate_daily.py
