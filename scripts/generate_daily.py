@@ -358,3 +358,5 @@ with zipfile.ZipFile(zip_path,"w",zipfile.ZIP_DEFLATED) as z:
     for f in pack.rglob("*"):
         if f.is_file(): z.write(f,f.relative_to(pack))
 print("Created",zip_path,"size",zip_path.stat().st_size)
+
+# Rebuild trigger: run the approved premium-artwork pack after repository secrets are configured.
