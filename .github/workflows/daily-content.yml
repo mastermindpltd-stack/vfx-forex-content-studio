@@ -27,7 +27,7 @@ jobs:
       - name: Install FFmpeg
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-noto-core
+          sudo apt-get install -y ffmpeg fonts-noto-core fontconfig libharfbuzz0b libfribidi0
       - name: Install Python dependencies
         run: pip install -r requirements.txt
       - name: Generate content pack
