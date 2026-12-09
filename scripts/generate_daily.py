@@ -151,7 +151,17 @@ def make_reel(topic,script,lang,idx):
     beats=sentences[:3]
     if len(sentences)>3: beats=[sentences[0], " ".join(sentences[1:-1]), sentences[-1]]
     beats=[x for x in beats if x]
-    beats.append("Follow VFX FOREX for practical trading education.")
+    cta="Follow VFX FOREX for practical trading education."
+    # Allocate subtitle time by phrase length; reserve the CTA for the final 14%.
+    weights=[max(1,len(x.split())) for x in beats]
+    total_weight=sum(weights) or 1
+    cumulative=[]
+    acc=0.0
+    for weight in weights:
+        acc += (weight/total_weight)*0.86
+        cumulative.append(acc)
+    cumulative.append(1.0)
+    beats.append(cta)
     chart_points=[(i,random.Random(1700+i).uniform(0.18,0.82)) for i in range(28)]
     f_head=font(42,True); f_topic=font(55,True); f_sub=font(38,True); f_small=font(24,True)
     for i in range(frame_count):
@@ -183,7 +193,7 @@ def make_reel(topic,script,lang,idx):
         d.rounded_rectangle((60,1160,1020,1665),radius=30,fill=PANEL,outline="#42556C",width=2)
         for line_no,line in enumerate(wrap(d,topic,f_topic,850)[:2]):
             draw_text(d,(105,1210+line_no*72),line,font=f_topic,fill=WHITE)
-        beat_index=min(len(beats)-1,int(t*len(beats)))
+        beat_index=next((j for j,boundary in enumerate(cumulative) if t < boundary),len(beats)-1)
         caption=beats[beat_index]
         # Keep each caption compact and legible; Tamil glyphs use Noto Sans Tamil + RAQM.
         lines=wrap(d,caption,f_sub,850)[:3]
