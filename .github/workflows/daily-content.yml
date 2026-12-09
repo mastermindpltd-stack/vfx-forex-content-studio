@@ -1,0 +1,47 @@
+name: VFX Daily Content Pack
+on:
+  schedule:
+    - cron: "30 1 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: vfx-daily-content
+  cancel-in-progress: false
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+      - name: Generate content pack
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          TTS_PROVIDER: ${{ vars.TTS_PROVIDER }}
+          OPENAI_TTS_VOICE: ${{ vars.OPENAI_TTS_VOICE }}
+        run: python scripts/generate_daily.py
+      - name: Publish latest pack
+        run: |
+          mkdir -p downloads
+          cp dist/VFX_FOREX_DAILY_*.zip downloads/latest.zip
+          python - <<'PY'
+          import json,datetime,os
+          json.dump({"run_id":os.environ["GITHUB_RUN_ID"],"run_number":int(os.environ["GITHUB_RUN_NUMBER"]),"generated_at":datetime.datetime.now(datetime.timezone.utc).isoformat(),"file":"latest.zip"},open("downloads/latest.json","w"))
+          PY
+      - name: Commit daily pack and topic ledger
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add downloads/latest.zip downloads/latest.json data/topic_ledger.json
+          git commit -m "Publish VFX daily content pack" || echo "No changes to commit"
+          git push
