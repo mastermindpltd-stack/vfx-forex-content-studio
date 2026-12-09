@@ -55,7 +55,7 @@ def canvas(title,body,tag,idx=1,total=1):
     d.line((70,165,1010,165),fill="#35465B",width=2)
     d.text((70,210),tag.upper(),font=font(22,True),fill=GREEN)
     y=285
-    for line in wrap(d,title,font( sixty:=58,True),900):
+    for line in wrap(d,title,font(58,True),900):
         d.text((70,y),line,font=font(58,True),fill=WHITE); y+=76
     y+=25
     for line in wrap(d,body,font(32),900):
@@ -70,33 +70,80 @@ def generate_voice(text,path,voice="en-US-GuyNeural"):
         await edge_tts.Communicate(text,voice).save(str(path))
     asyncio.run(run())
 def make_reel(topic,script,lang,idx):
-    folder=WORK/f"reel_{idx}"; folder.mkdir(exist_ok=True)
+    folder=WORK/f"reel_{idx}"; 
+    if folder.exists():
+        import shutil
+        shutil.rmtree(folder)
+    folder.mkdir(parents=True)
     audio=folder/"voice.mp3"
     voice="ta-IN-ValluvarNeural" if lang=="TA" else "en-US-GuyNeural"
     generate_voice(script,audio,voice)
-    # Voiceover-led Reel only: no talking-avatar API or presenter dependency.
-    # Fallback prototype: typography-only reel when avatar credentials are not configured.
-    frames=folder/"frames"; frames.mkdir(exist_ok=True)
     probe=subprocess.run(["ffprobe","-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",str(audio)],check=True,capture_output=True,text=True)
-    duration=float(probe.stdout.strip())
-    frame_count=max(75,int(duration*25)+25)
+    duration=max(8.0,float(probe.stdout.strip()))
+    # Render at 10fps then encode at 25fps: smooth enough for text/chart motion
+    # while keeping the GitHub Actions build efficient.
+    fps=10
+    frame_count=max(100,int(duration*fps)+10)
+    frames=folder/"frames"; frames.mkdir()
+    # Split narration into readable subtitle beats; keep the complete spoken script in sync.
+    import re as _re
+    sentences=[x.strip() for x in _re.split(r"(?<=[.!?。])\\s+",script) if x.strip()]
+    if not sentences: sentences=[script]
+    # Use up to four scene beats; the final beat is a clear follow CTA.
+    beats=sentences[:3]
+    if len(sentences)>3: beats=[sentences[0], " ".join(sentences[1:-1]), sentences[-1]]
+    beats=[x for x in beats if x]
+    beats.append("Follow VFX FOREX for practical trading education.")
+    chart_points=[(i,random.Random(1700+i).uniform(0.18,0.82)) for i in range(28)]
+    f_head=font(42,True); f_topic=font(55,True); f_sub=font(38,True); f_small=font(24,True)
     for i in range(frame_count):
+        t=i/max(1,frame_count-1)
         im=Image.new("RGB",(1080,1920),NAVY); d=ImageDraw.Draw(im)
-        d.text((70,90),"VFX  /  FOREX",font=font(38,True),fill=GOLD)
-        d.rounded_rectangle((60,300,1020,1450),radius=38,fill=PANEL,outline=GREEN,width=3)
-        d.text((110,390),f"{i+1:02d}",font=font(34,True),fill=GREEN)
-        y=510
-        for line in wrap(d,topic,font(66,True),800):
-            d.text((110,y),line,font=font(66,True),fill=WHITE); y+=88
-        d.line((110,950,900,950),fill=GOLD,width=4)
-        copy=script[:170]
-        y=1010
-        for line in wrap(d,copy,font(34),800)[:5]:
-            d.text((110,y),line,font=font(34),fill="#D5DDE8"); y+=55
-        d.text((70,1760),"FOLLOW FOR PRACTICAL FOREX EDUCATION",font=font(26,True),fill=GREEN)
-        im.save(frames/f"{i:04d}.png")
+        # Header and subtle grid.
+        d.text((64,62),"VFX",font=font(58,True),fill=GREEN)
+        d.text((220,83),"FOREX  /  LEARN THE MARKET",font=f_small,fill=GOLD)
+        d.line((64,155,1016,155),fill="#31445B",width=2)
+        for gy in range(250,1040,100): d.line((70,gy,1010,gy),fill="#1A2A3D",width=1)
+        # Animated candlestick chart reveal with moving price marker.
+        chart=(90,270,990,990); left,top,right,bottom=chart
+        visible=max(2,min(28,int(2+t*26)))
+        for k in range(visible):
+            x=left+35+k*31
+            y=top+int(chart_points[k][1]*(bottom-top))
+            rng=random.Random(400+k)
+            body=rng.randint(26,82); drift=rng.randint(-35,35)
+            col=GREEN if k%3!=0 else GOLD
+            d.line((x,y-48,x,y+52),fill=col,width=4)
+            d.rounded_rectangle((x-9,y-body//2,x+9,y+body//2),radius=4,fill=col)
+        # Moving highlight line and price marker.
+        px=left+35+(visible-1)*31
+        py=top+int(chart_points[visible-1][1]*(bottom-top))
+        d.ellipse((px-13,py-13,px+13,py+13),fill=WHITE,outline=GREEN,width=4)
+        d.rounded_rectangle((left,1020,right,1085),radius=18,fill=PANEL,outline="#35465B",width=2)
+        d.text((left+22,1036),"PRICE ACTION • EDUCATIONAL EXAMPLE",font=f_small,fill=GOLD)
+        # Topic card and timed narration captions.
+        d.rounded_rectangle((60,1160,1020,1665),radius=30,fill=PANEL,outline="#42556C",width=2)
+        for line_no,line in enumerate(wrap(d,topic,f_topic,850)[:2]):
+            d.text((105,1210+line_no*72),line,font=f_topic,fill=WHITE)
+        beat_index=min(len(beats)-1,int(t*len(beats)))
+        caption=beats[beat_index]
+        # Keep each caption compact and legible; Tamil glyphs use Noto Sans Tamil + RAQM.
+        lines=wrap(d,caption,f_sub,850)[:3]
+        cy=1395
+        for line in lines:
+            d.text((105,cy),line,font=f_sub,fill="#D9E2EF")
+            cy+=58
+        # Progress bar, scene cue, and footer.
+        d.rounded_rectangle((70,1720,1010,1736),radius=8,fill="#27384B")
+        d.rounded_rectangle((70,1720,70+int(940*t),1736),radius=8,fill=GREEN)
+        d.text((70,1780),"FOLLOW @VFXFOREX",font=f_head,fill=GOLD)
+        d.text((70,1850),"EDUCATIONAL CONTENT ONLY • TRADING INVOLVES RISK",font=font(19,True),fill=MUTED)
+        im.save(frames/f"{i:04d}.png",quality=92)
     video=folder/"reel.mp4"
-    subprocess.run(["ffmpeg","-y","-framerate","25","-i",str(frames/"%04d.png"),"-i",str(audio),"-vf","scale=1080:1920","-c:v","libx264","-pix_fmt","yuv420p","-c:a","aac","-shortest",str(video)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    subprocess.run(["ffmpeg","-y","-framerate",str(fps),"-i",str(frames/"%04d.png"),"-i",str(audio),
+                    "-vf","fps=25,scale=1080:1920","-c:v","libx264","-preset","veryfast","-crf","21",
+                    "-pix_fmt","yuv420p","-c:a","aac","-b:a","160k","-shortest","-movflags","+faststart",str(video)],
+                   check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     (folder/"voiceover_script.txt").write_text(script,encoding="utf-8")
     return video
 def ai_ideas():
