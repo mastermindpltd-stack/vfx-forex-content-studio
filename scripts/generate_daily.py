@@ -105,22 +105,64 @@ def wrap(draw,txt,f,maxw):
             else: cur=word
     if cur: lines.append(cur)
     return lines
+import base64
+_ART_CACHE={}
+
+def premium_art(title,body,kind="feed"):
+    key=(title,body,kind)
+    if key in _ART_CACHE: return _ART_CACHE[key].copy()
+    api_key=os.getenv("OPENAI_API_KEY","").strip()
+    if not api_key:
+        raise RuntimeError("Premium artwork requires OPENAI_API_KEY in GitHub Actions secrets. Refusing to publish old template designs.")
+    from openai import OpenAI
+    prompt=(
+        "Create a premium photorealistic cinematic forex education background artwork, vertical 4:5 composition. "
+        "Brand palette: deep near-black navy, emerald green luminous accents, metallic gold highlights. "
+        "Use realistic 3D candlestick chart elements, elegant dark trading studio atmosphere, subtle world market grid, "
+        "premium financial editorial art direction, sophisticated lighting, crisp details, high contrast. "
+        "Topic context: "+title+". Visual concept: "+body+". "
+        "Place the main 3D visual on the RIGHT half and keep the LEFT upper/middle half clean, dark and uncluttered "
+        "for typography overlay. Add no words, no letters, no numbers, no logos, no watermark, no interface screenshots. "
+        "Avoid fake trading results, money piles, guaranteed-profit imagery and misleading financial claims."
+    )
+    client=OpenAI(api_key=api_key)
+    result=client.images.generate(model="gpt-image-1",prompt=prompt,size="1024x1536",quality="high")
+    raw=base64.b64decode(result.data[0].b64_json)
+    art=Image.open(BytesIO(raw)).convert("RGB")
+    # Crop to 4:5 while retaining the portrait's central composition.
+    target_ratio=4/5
+    w,h=art.size
+    if w/h>target_ratio:
+        nw=int(h*target_ratio); left=(w-nw)//2; art=art.crop((left,0,left+nw,h))
+    else:
+        nh=int(w/target_ratio); top=max(0,(h-nh)//3); art=art.crop((0,top,w,top+nh))
+    art=art.resize((1080,1350),Image.Resampling.LANCZOS)
+    _ART_CACHE[key]=art
+    return art.copy()
+
 def canvas(title,body,tag,idx=1,total=1):
-    im=Image.new("RGB",(1080,1350),NAVY); d=ImageDraw.Draw(im)
+    im=premium_art(title,body,"feed" if "CAROUSEL" not in tag.upper() else "carousel")
+    # Add a dark translucent left-side text field so all copy remains readable.
+    overlay=Image.new("RGBA",im.size,(0,0,0,0)); od=ImageDraw.Draw(overlay)
+    for x in range(0,1080):
+        alpha=int(190*(1-x/1080)**1.5)
+        od.line((x,0,x,1350),fill=(3,10,18,alpha))
+    im=Image.alpha_composite(im.convert("RGBA"),overlay).convert("RGB")
+    d=ImageDraw.Draw(im)
     d.rounded_rectangle((26,26,1054,1324),radius=30,outline=GOLD,width=3)
-    draw_text(d,(70,65),"VFX",font=font(64,True),fill=GREEN)
-    draw_text(d,(245,91),"FOREX  /  EDUCATION",font=font(22,True),fill=GOLD)
-    d.line((70,165,1010,165),fill="#35465B",width=2)
-    draw_text(d,(70,210),tag.upper(),font=font(22,True),fill=GREEN)
-    y=285
-    for line in wrap(d,title,font(58,True),900):
+    draw_text(d,(70,55),"VFX",font=font(60,True),fill=GREEN)
+    draw_text(d,(215,80),"FOREX  /  EDUCATION",font=font(22,True),fill=GOLD)
+    d.line((70,145,1010,145),fill="#8B783F",width=2)
+    draw_text(d,(70,195),tag.upper(),font=font(22,True),fill=GREEN)
+    y=270
+    for line in wrap(d,title,font(58,True),800)[:3]:
         draw_text(d,(70,y),line,font=font(58,True),fill=WHITE); y+=76
-    y+=25
-    for line in wrap(d,body,font(32),900):
-        draw_text(d,(70,y),line,font=font(32),fill="#D2D9E3"); y+=54
-    d.rounded_rectangle((70,1070,1010,1170),radius=18,fill=PANEL,outline="#3A4C62",width=2)
-    draw_text(d,(100,1098),"LEARN THE MARKET. RESPECT THE RISK.",font=font(23,True),fill=GOLD)
-    draw_text(d,(70,1230),"@VFXFOREX  ·  EDUCATIONAL CONTENT ONLY",font=font(18,True),fill=MUTED)
+    y+=22
+    for line in wrap(d,body,font(31),780)[:5]:
+        draw_text(d,(70,y),line,font=font(31),fill="#F1F4F8"); y+=52
+    d.rounded_rectangle((65,1090,1015,1190),radius=18,fill=(8,17,31),outline=GOLD,width=2)
+    draw_text(d,(95,1120),"LEARN THE MARKET  •  RESPECT THE RISK",font=font(22,True),fill=GOLD)
+    draw_text(d,(70,1240),"@VFXFOREX  ·  EDUCATIONAL CONTENT ONLY",font=font(18,True),fill=WHITE)
     return im
 def generate_voice(text,path,voice="en-US-GuyNeural"):
     async def run():
@@ -286,7 +328,10 @@ story_items=[
     ("உங்கள் கேள்வி என்ன?","அடுத்ததாக எந்த Forex topic-ஐ விளக்க வேண்டும்?","YOUR TURN","What Forex topic should VFX explain next?"),
 ]
 for n,(ta_head,ta_body,en_head,en_body) in enumerate(story_items,1):
-    im=Image.new("RGB",(1080,1920),NAVY); d=ImageDraw.Draw(im)
+    art=premium_art(ta_head,ta_body,"story")
+    im=art.resize((1080,1920),Image.Resampling.LANCZOS).convert("RGBA")
+    shade=Image.new("RGBA",im.size,(0,0,0,115)); im=Image.alpha_composite(im,shade).convert("RGB")
+    d=ImageDraw.Draw(im)
     draw_text(d,(70,100),"VFX FOREX",font=font(48,True),fill=GOLD)
     d.rounded_rectangle((55,470,1025,1430),radius=32,fill=PANEL,outline=GREEN,width=3)
     draw_text(d,(100,560),ta_head,font=font(54,True),fill=GREEN)
