@@ -36,7 +36,7 @@ def wrap(draw,txt,f,maxw):
             cur=w
     if cur: lines.append(cur)
     return lines
-def canvas(title,body,tag,idx,total=1):
+def canvas(title,body,tag,idx=1,total=1):
     im=Image.new("RGB",(1080,1350),NAVY); d=ImageDraw.Draw(im)
     d.rounded_rectangle((26,26,1054,1324),radius=30,outline=GOLD,width=3)
     d.text((70,65),"VFX",font=font(64,True),fill=GREEN)
