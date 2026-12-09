@@ -115,8 +115,9 @@ def premium_art(title,body,kind="feed"):
     if not api_key:
         raise RuntimeError("Premium artwork requires OPENAI_API_KEY in GitHub Actions secrets. Refusing to publish old template designs.")
     from openai import OpenAI
+    ratio=9/16 if kind in ("story","reel") else 4/5
     prompt=(
-        "Create a premium photorealistic cinematic forex education background artwork, vertical 4:5 composition. "
+        f"Create a premium photorealistic cinematic forex education background artwork, vertical {'9:16' if ratio==9/16 else '4:5'} composition. "
         "Brand palette: deep near-black navy, emerald green luminous accents, metallic gold highlights. "
         "Use realistic 3D candlestick chart elements, elegant dark trading studio atmosphere, subtle world market grid, "
         "premium financial editorial art direction, sophisticated lighting, crisp details, high contrast. "
@@ -130,13 +131,13 @@ def premium_art(title,body,kind="feed"):
     raw=base64.b64decode(result.data[0].b64_json)
     art=Image.open(BytesIO(raw)).convert("RGB")
     # Crop to 4:5 while retaining the portrait's central composition.
-    target_ratio=4/5
+    target_ratio=ratio
     w,h=art.size
     if w/h>target_ratio:
         nw=int(h*target_ratio); left=(w-nw)//2; art=art.crop((left,0,left+nw,h))
     else:
         nh=int(w/target_ratio); top=max(0,(h-nh)//3); art=art.crop((0,top,w,top+nh))
-    art=art.resize((1080,1350),Image.Resampling.LANCZOS)
+    art=art.resize((1080,1920) if ratio==9/16 else (1080,1350),Image.Resampling.LANCZOS)
     _ART_CACHE[key]=art
     return art.copy()
 
@@ -204,11 +205,15 @@ def make_reel(topic,script,lang,idx):
         cumulative.append(acc)
     cumulative.append(1.0)
     beats.append(cta)
+    reel_art=premium_art(topic,script,"reel")
     chart_points=[(i,random.Random(1700+i).uniform(0.18,0.82)) for i in range(28)]
     f_head=font(42,True); f_topic=font(55,True); f_sub=font(38,True); f_small=font(24,True)
     for i in range(frame_count):
         t=i/max(1,frame_count-1)
-        im=Image.new("RGB",(1080,1920),NAVY); d=ImageDraw.Draw(im)
+        im=reel_art.copy()
+        shade=Image.new("RGBA",im.size,(0,0,0,105))
+        im=Image.alpha_composite(im.convert("RGBA"),shade).convert("RGB")
+        d=ImageDraw.Draw(im)
         # Header and subtle grid.
         draw_text(d,(64,62),"VFX",font=font(58,True),fill=GREEN)
         draw_text(d,(220,83),"FOREX  /  LEARN THE MARKET",font=f_small,fill=GOLD)
@@ -329,7 +334,7 @@ story_items=[
 ]
 for n,(ta_head,ta_body,en_head,en_body) in enumerate(story_items,1):
     art=premium_art(ta_head,ta_body,"story")
-    im=art.resize((1080,1920),Image.Resampling.LANCZOS).convert("RGBA")
+    im=art.convert("RGBA")
     shade=Image.new("RGBA",im.size,(0,0,0,115)); im=Image.alpha_composite(im,shade).convert("RGB")
     d=ImageDraw.Draw(im)
     draw_text(d,(70,100),"VFX FOREX",font=font(48,True),fill=GOLD)
