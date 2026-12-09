@@ -169,18 +169,33 @@ for seed in SEEDS:
 if len(topics)<5: topics=(topics+SEEDS)[:5]
 pack=WORK/"pack"; pack.mkdir(exist_ok=True)
 captions=[]
-for i,(topic,en,ta) in enumerate(topics[:5],1):
-    folder=pack/f"{i:02d}_{re.sub(r'[^a-z0-9]+','_',topic.lower()).strip('_')}"; folder.mkdir()
-    for lang,body in [("EN",en),("TA",ta)]:
-        im=canvas(topic,body,"FOREX EDUCATION")
-        im.save(folder/f"post_{lang}.png")
-        (folder/f"caption_{lang}.txt").write_text(f"{topic}\n\n{body}\n\nSave this for your trading journal. Follow @VFXFOREX for practical Forex education.\n\n#ForexEducation #TradingPsychology #RiskManagement #VFXForex",encoding="utf-8")
+for topic,en,ta in topics[:5]:
     script_en=f"Here is one Forex concept to understand: {topic}. {en} Remember, trading involves risk. Follow VFX Forex for more educational content."
     script_ta=f"இன்றைய Forex பாடம்: {topic}. {ta} Trading-ல் risk எப்போதும் உள்ளது. மேலும் கல்வி சார்ந்த தகவல்களுக்கு VFX Forex-ஐ follow செய்யுங்கள்."
-    for lang,body in [("EN",en),("TA",ta)]:
-        (folder/f"script_{lang}.txt").write_text(script_en if lang=="EN" else script_ta,encoding="utf-8")
-    (folder/"review_notes.txt").write_text("Review all educational statements before publishing. No live market data or trade recommendation is included.\n",encoding="utf-8")
     captions.append((topic,en,ta,script_en,script_ta))
+
+# Exactly two feed posts per day: one Tamil and one English.
+TA_TITLES={
+    "Forex spread explained":"Forex Spread என்றால் என்ன?",
+    "Why position sizing matters":"Position Size ஏன் முக்கியம்?",
+    "Support and resistance basics":"Support மற்றும் Resistance",
+    "What a stop loss does":"Stop Loss எப்படி உதவுகிறது?",
+    "Trend versus range":"Trend மற்றும் Range",
+    "Risk to reward explained":"Risk-to-Reward என்றால் என்ன?",
+    "Breakout retest concept":"Breakout Retest என்றால் என்ன?",
+    "Trading journal essentials":"Trading Journal ஏன் தேவை?",
+    "Leverage and margin":"Leverage மற்றும் Margin",
+    "Trading psychology: FOMO":"Trading-ல் FOMO",
+}
+post_dir=pack/"01_FEED_POSTS"; post_dir.mkdir()
+for idx,(topic,en,ta,script_en,script_ta) in enumerate([captions[0],captions[1]],1):
+    lang="TA" if idx==1 else "EN"
+    title=TA_TITLES.get(topic,topic) if lang=="TA" else topic
+    body=ta if lang=="TA" else en
+    im=canvas(title,body,"FOREX EDUCATION")
+    im.save(post_dir/f"POST_{lang}_{idx}.png")
+    cap=f"{title}\n\n{body}\n\nSave this for your trading journal. Follow @VFXFOREX for practical Forex education.\n\n#ForexEducation #TradingPsychology #RiskManagement #VFXForex"
+    (post_dir/f"CAPTION_{lang}_{idx}.txt").write_text(cap,encoding="utf-8")
 # Carousel, 5 slides, first topic
 for i,(topic,en,ta,_,_) in enumerate(captions[:1],1):
     car=pack/"06_CAROUSEL"; car.mkdir(exist_ok=True)
@@ -195,12 +210,28 @@ for idx,(topic,en,ta,script_en,script_ta) in enumerate([captions[0],captions[1]]
     shutil.copy2(vid,reel_dir/f"VFX_REEL_{lang}_{idx}.mp4")
     shutil.copy2(vid.parent/"voice.mp3",reel_dir/f"VOICEOVER_{lang}_{idx}.mp3")
     shutil.copy2(vid.parent/"voiceover_script.txt",reel_dir/f"SCRIPT_{lang}_{idx}.txt")
-# Three story graphics
+# Three bilingual story graphics with distinct engagement purposes.
 story=pack/"08_STORIES"; story.mkdir()
-for n,(head,body) in enumerate([("QUICK FOREX TIP","Define your risk before planning a trade."),("KNOW YOUR RISK","Leverage can magnify losses as well as gains."),("YOUR TURN","What topic should VFX explain next?")],1):
-    im=Image.new("RGB",(1080,1920),NAVY); d=ImageDraw.Draw(im); d.text((70,100),"VFX FOREX",font=font(48,True),fill=GOLD); d.text((70,560),head,font=font(62,True),fill=GREEN); y=700
-    for line in wrap(d,body,font(48),900): d.text((70,y),line,font=font(48),fill=WHITE); y+=70
-    d.text((70,1750),"@VFXFOREX",font=font(32,True),fill=GOLD); im.save(story/f"story_{n:02d}.png")
+story_items=[
+    ("QUICK FOREX TIP","Trade plan-க்கு முன் உங்கள் risk-ஐ வரையறுக்கவும்.","QUICK FOREX TIP","Define your risk before planning a trade."),
+    ("உங்கள் RISK-ஐ அறியுங்கள்","Leverage லாபத்தையும் இழப்பையும் பெரிதாக்கலாம்.","KNOW YOUR RISK","Leverage can magnify both gains and losses."),
+    ("உங்கள் கேள்வி என்ன?","அடுத்ததாக எந்த Forex topic-ஐ விளக்க வேண்டும்?","YOUR TURN","What Forex topic should VFX explain next?"),
+]
+for n,(ta_head,ta_body,en_head,en_body) in enumerate(story_items,1):
+    im=Image.new("RGB",(1080,1920),NAVY); d=ImageDraw.Draw(im)
+    d.text((70,100),"VFX FOREX",font=font(48,True),fill=GOLD)
+    d.rounded_rectangle((55,470,1025,1430),radius=32,fill=PANEL,outline=GREEN,width=3)
+    d.text((100,560),ta_head,font=font(54,True),fill=GREEN)
+    y=680
+    for line in wrap(d,ta_body,font(42),850)[:4]:
+        d.text((100,y),line,font=font(42),fill=WHITE); y+=72
+    d.line((100,1000,940,1000),fill=GOLD,width=3)
+    d.text((100,1060),en_head,font=font(38,True),fill=GOLD)
+    y=1130
+    for line in wrap(d,en_body,font(34),850)[:4]:
+        d.text((100,y),line,font=font(34),fill="#D5DDE8"); y+=58
+    d.text((70,1750),"@VFXFOREX",font=font(32,True),fill=GOLD)
+    im.save(story/f"story_{n:02d}.png")
 (pack/"PUBLISHING_CHECKLIST.txt").write_text("Review spelling, translation, audio, claims and visual output before publishing. Never publish generated claims without fact-checking. Education only; not financial advice. Do not upload internal review notes.\n",encoding="utf-8")
 ledger["topics"]=(ledger["topics"]+[x[0] for x in topics[:5]])[-500:]
 LEDGER.write_text(json.dumps(ledger,ensure_ascii=False,indent=2),encoding="utf-8")
