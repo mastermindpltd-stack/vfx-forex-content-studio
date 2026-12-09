@@ -22,10 +22,21 @@ SEEDS=[
 ("Trading psychology: FOMO","FOMO can push traders to chase price. A written plan helps separate a valid setup from urgency.","FOMO காரணமாக விலையைத் துரத்தும் நிலை வரலாம். எழுதப்பட்ட plan அவசரத்தையும் சரியான setup-ஐயும் பிரிக்க உதவும்.")
 ]
 def font(sz,bold=False):
-    paths=["/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf" if bold else "/usr/share/fonts/truetype/noto/NotoSansTamil-Regular.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]
-    for p in paths:
-        if Path(p).exists(): return ImageFont.truetype(p,sz)
-    return ImageFont.load_default()
+    # Resolve the installed Tamil font through fontconfig instead of assuming
+    # a distro-specific filename. RAQM enables proper complex-script shaping.
+    family = "Noto Sans Tamil:style=Bold" if bold else "Noto Sans Tamil:style=Regular"
+    try:
+        p = subprocess.check_output(["fc-match", "-f", "%{file}", family], text=True).strip()
+        if p and Path(p).exists():
+            layout = getattr(ImageFont, "Layout", None)
+            engine = layout.RAQM if layout and hasattr(layout, "RAQM") else None
+            return ImageFont.truetype(p, sz, layout_engine=engine) if engine is not None else ImageFont.truetype(p, sz)
+    except Exception:
+        pass
+    fallback = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+    if Path(fallback).exists():
+        return ImageFont.truetype(fallback, sz)
+    raise RuntimeError("Tamil font unavailable: install fonts-noto-core and fontconfig")
 def wrap(draw,txt,f,maxw):
     words=txt.split(); lines=[]; cur=""
     for w in words:
